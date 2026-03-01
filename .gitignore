@@ -1,0 +1,2 @@
+# 构建生成的资源文件（由 Resource Hacker 从 .rc 编译得到）
+*.res
