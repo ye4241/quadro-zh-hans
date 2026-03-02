@@ -60,56 +60,61 @@ function Find-RcFileByVersion {
 # 环境与前置检查
 # ============================================
 
-Write-Host '检查环境和工作目录...' -ForegroundColor Cyan
-
-if (-not (Test-Path -LiteralPath $Config.ResourceHackerExePath -PathType Leaf)) {
-    Write-Error "Resource Hacker 未找到: $($Config.ResourceHackerExePath)，请从 https://www.angusj.com/resourcehacker/ 下载并安装到默认路径"
-    exit 1
-}
-if (-not (Test-Path -LiteralPath $QuadroExePath -PathType Leaf)) {
-    Write-Error "原始程序未找到，请先安装: $QuadroExePath"
-    exit 1
-}
-if (Test-Path -LiteralPath $QuadroZhExePath -PathType Leaf) {
-    Write-Error "已存在汉化输出: $QuadroZhExePath"
-    exit 1
-}
-
-$exeVersion = Get-ExeFileVersion -ExePath $QuadroExePath
-Write-Host "检测到 EXE 版本: $exeVersion" -ForegroundColor Green
-
-$RcFile = Find-RcFileByVersion -Version $exeVersion
-Write-Host "使用 RC 文件: $RcFile" -ForegroundColor Green
-
-$RcRes = Join-Path (Split-Path -Parent $RcFile) ([System.IO.Path]::GetFileNameWithoutExtension($RcFile) + '.res')
-
-# ============================================
-# 构建流程
-# ============================================
-
+$ExitCode = 0
 try {
-    # 备份原版为英文版
-    Copy-Item -LiteralPath $QuadroExePath -Destination $QuadroEnExePath -Force
+    Write-Host '检查环境和工作目录...' -ForegroundColor Cyan
 
-    # RC 编译为 RES
-    Write-Host '正在编译 RC -> RES...' -ForegroundColor Cyan
-    & $Config.ResourceHackerExePath -open $RcFile -save $RcRes -action compile -log CON
-    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Resource Hacker 编译 RC 失败 (exit $LASTEXITCODE)" }
-
-    # 将 RES 写入 EXE，输出中文版
-    Write-Host '正在写入资源到 EXE...' -ForegroundColor Cyan
-    & $Config.ResourceHackerExePath -open $QuadroExePath -save $QuadroZhExePath -action addoverwrite -resource $RcRes -log CON
-    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Resource Hacker 写入资源失败 (exit $LASTEXITCODE)" }
-
-    # 用汉化版覆盖原 EXE
-    Copy-Item -LiteralPath $QuadroZhExePath -Destination $QuadroExePath -Force
-
-    Write-Host "构建完成，输出文件: $QuadroExePath" -ForegroundColor Green
-}
-finally {
-    if ($RcRes -and (Test-Path -LiteralPath $RcRes -PathType Leaf)) {
-        Remove-Item -LiteralPath $RcRes -Force
+    if (-not (Test-Path -LiteralPath $Config.ResourceHackerExePath -PathType Leaf)) {
+        throw "Resource Hacker 未找到: $($Config.ResourceHackerExePath)，请从 https://www.angusj.com/resourcehacker/ 下载并安装到默认路径"
     }
+    if (-not (Test-Path -LiteralPath $QuadroExePath -PathType Leaf)) {
+        throw "原始程序未找到，请先安装: $QuadroExePath"
+    }
+    if (Test-Path -LiteralPath $QuadroZhExePath -PathType Leaf) {
+        throw "已存在汉化输出: $QuadroZhExePath"
+    }
+
+    $exeVersion = Get-ExeFileVersion -ExePath $QuadroExePath
+    Write-Host "检测到 EXE 版本: $exeVersion" -ForegroundColor Green
+
+    $RcFile = Find-RcFileByVersion -Version $exeVersion
+    Write-Host "使用 RC 文件: $RcFile" -ForegroundColor Green
+
+    $RcRes = Join-Path (Split-Path -Parent $RcFile) ([System.IO.Path]::GetFileNameWithoutExtension($RcFile) + '.res')
+
+    # ============================================
+    # 构建流程
+    # ============================================
+
+    try {
+        # 备份原版为英文版
+        Copy-Item -LiteralPath $QuadroExePath -Destination $QuadroEnExePath -Force
+
+        # RC 编译为 RES
+        Write-Host '正在编译 RC -> RES...' -ForegroundColor Cyan
+        & $Config.ResourceHackerExePath -open $RcFile -save $RcRes -action compile -log CON
+        if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Resource Hacker 编译 RC 失败 (exit $LASTEXITCODE)" }
+
+        # 将 RES 写入 EXE，输出中文版
+        Write-Host '正在写入资源到 EXE...' -ForegroundColor Cyan
+        & $Config.ResourceHackerExePath -open $QuadroExePath -save $QuadroZhExePath -action addoverwrite -resource $RcRes -log CON
+        if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw "Resource Hacker 写入资源失败 (exit $LASTEXITCODE)" }
+
+        # 用汉化版覆盖原 EXE
+        Copy-Item -LiteralPath $QuadroZhExePath -Destination $QuadroExePath -Force
+
+        Write-Host "构建完成，输出文件: $QuadroExePath" -ForegroundColor Green
+    }
+    finally {
+        if ($RcRes -and (Test-Path -LiteralPath $RcRes -PathType Leaf)) {
+            Remove-Item -LiteralPath $RcRes -Force
+        }
+    }
+}
+catch {
+    $ExitCode = 1
+    Write-Host $_.Exception.Message -ForegroundColor Red
 }
 
 Read-Host '按 Enter 键退出'
+exit $ExitCode
